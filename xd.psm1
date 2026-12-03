@@ -85,10 +85,42 @@ function Resolve-XdAliasPath {
     return $destination
 }
 
+# Konumu cagiranin oturum durumunda degistirir. Set-Location modulun icinden
+# cagrilsaydi konum gecmisi modulde kalirdi; boylece 'cd -' xd'nin gectigi
+# klasorden geri doner, 'xd -' de cd ile gelinen klasorden.
+function Set-XdCallerLocation {
+    param(
+        [Parameter(Mandatory)]
+        [System.Management.Automation.SessionState] $SessionState,
+
+        [Parameter(Mandatory)]
+        [string] $Path,
+
+        [switch] $Literal
+    )
+
+    $parameter = if ($Literal) { '-LiteralPath' } else { '-Path' }
+    $scriptBlock = [scriptblock]::Create(
+        "param(`$p) Microsoft.PowerShell.Management\Set-Location $parameter `$p -ErrorAction Stop"
+    )
+
+    try {
+        $SessionState.InvokeCommand.InvokeScript($SessionState, $scriptBlock, @($Path)) | Out-Null
+    }
+    catch [System.Management.Automation.MethodInvocationException] {
+        $inner = $_.Exception.InnerException
+        if ($inner -is [System.Management.Automation.ActionPreferenceStopException] -and $inner.ErrorRecord) {
+            throw $inner.ErrorRecord
+        }
+        throw $inner
+    }
+}
+
 function Show-XdHelp {
     @'
 Kullanim:
   xd <ad>                 Kayitli klasore git
+  xd <yol>                Kayit yoksa cd gibi klasore git (xd .., xd C:\proje, xd -)
   xd -o <ad>              Kayitli klasoru Dosya Gezgini'nde ac
   xd -add <ad> <yol>      Yeni bir klasor adi kaydet veya guncelle
   xd -atf <ad>            Bulunulan klasoru kaydet (add this folder)
@@ -101,6 +133,7 @@ Ornek:
   xd -add GDRS D:\Workspaces\EWARM_FS\GDRS_SERIE\GDRS
   xd -atf GDRS
   xd GDRS
+  xd ..
   xd -o GDRS
 '@
 }
@@ -108,7 +141,7 @@ Ornek:
 function xd {
     [CmdletBinding(DefaultParameterSetName = 'Go')]
     param(
-        [Parameter(Mandatory, ParameterSetName = 'Go', Position = 0)]
+        [Parameter(ParameterSetName = 'Go', Position = 0)]
         [ValidateNotNullOrEmpty()]
         [string] $Name,
 
@@ -215,9 +248,78 @@ function xd {
         }
 
         'Go' {
-            Set-Location -LiteralPath (Resolve-XdAliasPath -Name $Name)
+            if (-not $PSBoundParameters.ContainsKey('Name')) {
+                Show-XdHelp
+                return
+            }
+
+            # Once kayitli ad, yoksa cd gibi davran.
+            if ((Read-XdAliases).Contains($Name)) {
+                Set-XdCallerLocation -SessionState $PSCmdlet.SessionState -Path (Resolve-XdAliasPath -Name $Name) -Literal
+                return
+            }
+
+            if ($Name -eq '-' -or $Name -eq '+') {
+                if ($PSVersionTable.PSVersion -lt [version]'6.2') {
+                    throw "'xd $Name' (konum gecmisi) PowerShell 6.2 veya uzerini gerektirir."
+                }
+                Set-XdCallerLocation -SessionState $PSCmdlet.SessionState -Path $Name
+                return
+            }
+
+            if (-not (Test-Path -Path $Name -PathType Container)) {
+                throw "Kayit veya klasor bulunamadi: $Name. Kayitlari gormek icin 'xd -list' yazin."
+            }
+
+            Set-XdCallerLocation -SessionState $PSCmdlet.SessionState -Path $Name
         }
     }
+}
+
+# Tab tamamlama: kayitli adlar, 'xd <...>' icin ayrica cd gibi klasorler.
+function Get-XdNameCompletions {
+    param([string] $WordToComplete)
+
+    $word = $WordToComplete.Trim([char]39, [char]34)
+    try {
+        $aliases = Read-XdAliases
+    }
+    catch {
+        return
+    }
+
+    foreach ($key in $aliases.Keys) {
+        if ($key.StartsWith($word, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $text = if ($key -match '[\s''"`$;,(){}@#&|<>]') { "'" + ($key -replace "'", "''") + "'" } else { $key }
+            [System.Management.Automation.CompletionResult]::new(
+                $text, $key, 'ParameterValue', "$key -> $($aliases[$key])"
+            )
+        }
+    }
+}
+
+$xdNameCompleter = {
+    param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
+    Get-XdNameCompletions -WordToComplete $wordToComplete
+}
+
+$xdGoCompleter = {
+    param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
+
+    $names = @(Get-XdNameCompletions -WordToComplete $wordToComplete)
+    $names
+
+    $seen = @{}
+    foreach ($name in $names) { $seen[$name.CompletionText] = $true }
+
+    # cd ile ayni klasor tamamlamasi (goreli yol, ~, tirnaklama dahil).
+    [System.Management.Automation.CompletionCompleters]::CompleteFilename($wordToComplete) |
+        Where-Object { $_.ResultType -eq 'ProviderContainer' -and -not $seen.ContainsKey($_.CompletionText) }
+}
+
+Register-ArgumentCompleter -CommandName xd -ParameterName Name -ScriptBlock $xdGoCompleter
+foreach ($parameterName in 'OpenName', 'RemoveName', 'AddName', 'AddCurrentName') {
+    Register-ArgumentCompleter -CommandName xd -ParameterName $parameterName -ScriptBlock $xdNameCompleter
 }
 
 Export-ModuleMember -Function xd

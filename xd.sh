@@ -112,6 +112,7 @@ _xd_help() {
     cat <<'EOF'
 Kullanim:
   xd <ad>                 Kayitli klasore git
+  xd <yol>                Kayit yoksa cd gibi klasore git (xd .., xd ~/proje, xd -)
   xd -o <ad>              Kayitli klasoru dosya yoneticisinde ac
   xd -add <ad> <yol>      Yeni bir klasor adi kaydet veya guncelle
   xd -atf <ad>            Bulunulan klasoru kaydet (add this folder)
@@ -124,6 +125,7 @@ Ornek:
   xd -add proje ~/Workspaces/proje
   xd -atf proje
   xd proje
+  xd ..
   xd -o proje
 EOF
 }
@@ -199,6 +201,11 @@ xd() {
             _xd_help
             ;;
 
+        -)
+            # cd - gibi: onceki klasore don
+            cd -
+            ;;
+
         -*)
             _xd_error "bilinmeyen secenek: $command"
             _xd_help >&2
@@ -207,12 +214,18 @@ xd() {
 
         *)
             if [ $# -ne 1 ]; then
-                _xd_error 'kullanim: xd <ad>'
+                _xd_error 'kullanim: xd <ad|yol>'
                 return 2
             fi
-            local destination
-            destination=$(_xd_resolve "$1") || return 1
-            CDPATH= cd -- "$destination"
+            # Once kayitli ad, yoksa cd gibi davran.
+            if _xd_lookup "$1" >/dev/null; then
+                local destination
+                destination=$(_xd_resolve "$1") || return 1
+                CDPATH= cd -- "$destination"
+            elif ! cd -- "$1" 2>/dev/null; then
+                _xd_error "Kayit veya klasor bulunamadi: $1. Kayitlari gormek icin 'xd -list' yazin."
+                return 1
+            fi
             ;;
     esac
 }
@@ -233,7 +246,8 @@ if [ -n "${BASH_VERSION:-}" ]; then
         if [ "$COMP_CWORD" -eq 1 ]; then
             case "$current" in
                 -*) COMPREPLY=($(compgen -W $'-add\n-atf\n-pwd\n-o\n-open\n-remove\n-list\n-help' -- "$current")) ;;
-                *) COMPREPLY=($(compgen -W "$(_xd_names)" -- "$current")) ;;
+                # Kayitli adlar ve cd gibi klasorler
+                *) COMPREPLY=($(compgen -W "$(_xd_names)" -- "$current") $(compgen -d -- "$current")) ;;
             esac
         elif [ "$COMP_CWORD" -eq 2 ]; then
             case "$previous" in
@@ -251,7 +265,9 @@ elif [ -n "${ZSH_VERSION:-}" ]; then
             if [[ $PREFIX == -* ]]; then
                 compadd -- -add -atf -pwd -o -open -remove -list -help
             else
+                # Kayitli adlar ve cd gibi klasorler
                 compadd -- ${(f)"$(_xd_names)"}
+                _files -/
             fi
         elif (( CURRENT == 3 )); then
             compadd -- ${(f)"$(_xd_names)"}

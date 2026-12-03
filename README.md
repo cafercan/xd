@@ -79,6 +79,26 @@ Ardından istediğiniz zaman klasöre gidin:
 xd GDRS
 ```
 
+### cd gibi kullanım
+
+`xd`'ye kayıtlı olmayan bir ad verirseniz `cd` gibi davranır; yanlışlıkla `cd` yerine
+`xd` yazdığınızda da komut çalışır:
+
+```powershell
+xd ..                  # üst klasöre
+xd src                 # bulunduğunuz klasördeki src'ye ("src" diye kayıt yoksa)
+xd C:\Windows          # tam yola
+xd ~                   # ev klasörüne
+xd -                   # önceki klasöre (PowerShell 6.2+, bash, zsh)
+```
+
+Aynı ad hem kayıtlı hem bulunduğunuz klasörde varsa kayıt önce gelir; alt klasöre
+gitmek için `xd .\src` yazın. Argümansız `xd` yardımı gösterir.
+
+`Tab` tuşu `cd`'deki gibi tamamlar: `xd ` yazıp `Tab`'a bastığınızda önce kayıtlı adlar,
+sonra klasörler gelir. `-o`, `-remove` gibi seçeneklerde yalnızca kayıtlı adlar önerilir.
+`xd` ile gidilen klasörden `cd -` ile geri dönebilirsiniz.
+
 Klasörü Windows Dosya Gezgini'nde açmak için:
 
 ```powershell
@@ -143,13 +163,14 @@ Komutlar Windows sürümüyle aynıdır:
 xd -add proje ~/Workspaces/proje
 xd -atf proje          # veya: xd -pwd proje
 xd proje
+xd ..                  # kayıt yoksa cd gibi davranır
 xd -o proje            # dosya yöneticisinde açar
 xd -list
 xd -remove proje
 xd -help
 ```
 
-Kayıtlı adlar ve seçenekler için `Tab` tamamlaması vardır. Kayıtlar
+Kayıtlı adlar, klasörler (`cd` gibi) ve seçenekler için `Tab` tamamlaması vardır. Kayıtlar
 `~/.local/share/xd/aliases` dosyasında (`ad<TAB>yol` satırları) tutulur.
 
 ### Kaldırma
