@@ -38,6 +38,18 @@ xd -add gdrs "$test_root" >/dev/null || fail 'xd -add guncelleme basarisiz.'
 [ "$(wc -l < "$XD_DATA_FILE")" -eq 3 ] || fail 'xd -add ayni adi iki kez kaydetti.'
 [ "$(_xd_lookup GDRS)" = "$test_root" ] || fail 'xd -add kaydi guncellemedi.'
 
+# Turkce yerel ayarda tolower('I') 'i' vermez; buyuk/kucuk harf eslemesi yine calismali
+if locale -a 2>/dev/null | grep -qi '^tr_TR\.utf-\?8$'; then
+    (
+        export LC_ALL=tr_TR.UTF-8
+        xd -add UIR "$destination" >/dev/null || fail 'xd -add UIR basarisiz.'
+        [ "$(_xd_lookup uir)" = "$destination" ] || fail 'tr_TR yerel ayarinda uir, UIR kaydini bulamadi.'
+        xd -add uir "$test_root" >/dev/null || fail 'xd -add uir guncellemesi basarisiz.'
+        [ "$(grep -ci '^uir' "$XD_DATA_FILE")" -eq 1 ] || fail 'tr_TR yerel ayarinda UIR iki kez kaydedildi.'
+        xd -remove uir >/dev/null || fail 'tr_TR yerel ayarinda xd -remove uir basarisiz.'
+    ) || exit 1
+fi
+
 xd -o kayitli-olmayan-ad 2>/dev/null && fail 'xd -o bilinmeyen kayit icin hata vermedi.'
 xd kayitli-olmayan-ad 2>/dev/null && fail 'xd bilinmeyen kayit icin hata vermedi.'
 xd -add yok "$test_root/yok" 2>/dev/null && fail 'xd -add olmayan klasor icin hata vermedi.'

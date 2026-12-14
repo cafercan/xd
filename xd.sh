@@ -19,11 +19,12 @@ _xd_error() {
 }
 
 # Adin kayitli yolunu yazar. Ad buyuk/kucuk harfe duyarli degildir.
+# LC_ALL=C: Turkce yerel ayarda tolower("I") "i" vermez (UIR != uir olurdu).
 _xd_lookup() {
     local data_file
     data_file=$(_xd_data_file)
     [ -f "$data_file" ] || return 1
-    XD_KEY=$1 awk -F '\t' '
+    LC_ALL=C XD_KEY=$1 awk -F '\t' '
         BEGIN { key = tolower(ENVIRON["XD_KEY"]) }
         tolower($1) == key { print $2; found = 1; exit }
         END { exit !found }
@@ -38,7 +39,7 @@ _xd_write() {
     mkdir -p -- "$(dirname -- "$data_file")" || return 1
     [ -f "$data_file" ] || : > "$data_file" || return 1
 
-    if XD_KEY=$1 XD_VALUE=$2 awk -F '\t' '
+    if LC_ALL=C XD_KEY=$1 XD_VALUE=$2 awk -F '\t' '
         BEGIN { key = tolower(ENVIRON["XD_KEY"]); value = ENVIRON["XD_VALUE"] }
         tolower($1) == key {
             if (value != "" && !done) print ENVIRON["XD_KEY"] "\t" value
